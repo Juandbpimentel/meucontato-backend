@@ -12,13 +12,19 @@ dotenv.config()
 const app = express()
 const PORT = process.env.PORT || 3001
 
-
-const rawAllowed = process.env.ALLOWED_CLIENTS_ORIGIN || process.env.allowed_clients_origin || process.env.FRONTEND_ORIGIN || '*'
+const rawAllowed =
+    process.env.ALLOWED_CLIENTS_ORIGIN ||
+    process.env.allowed_clients_origin ||
+    process.env.FRONTEND_ORIGIN ||
+    '*'
 let allowedOrigins = []
 if (rawAllowed === '*') {
     allowedOrigins = ['*']
 } else {
-    allowedOrigins = rawAllowed.split(',').map((s) => s.trim()).filter(Boolean)
+    allowedOrigins = rawAllowed
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
 }
 
 console.log('Allowed origins:', allowedOrigins)
@@ -28,7 +34,9 @@ const corsOptions = {
         // Allow requests with no origin (e.g., curl, server-to-server)
         if (!origin) return callback(null, true)
         if (allowedOrigins.includes('*')) return callback(null, true)
-        return allowedOrigins.includes(origin) ? callback(null, true) : callback(new Error('Not allowed by CORS'), false)
+        return allowedOrigins.includes(origin)
+            ? callback(null, true)
+            : callback(new Error('Not allowed by CORS'), false)
     },
 }
 app.use(cors(corsOptions))
@@ -47,7 +55,10 @@ if (rawAllowedIPs && rawAllowedIPs.length > 0) {
     if (rawAllowedIPs.trim() === '*') {
         allowedIPs = ['*']
     } else {
-        allowedIPs = rawAllowedIPs.split(',').map((s) => s.trim()).filter(Boolean)
+        allowedIPs = rawAllowedIPs
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
     }
 }
 
@@ -63,11 +74,15 @@ const normalizeIp = (ip) => {
 app.use((req, res, next) => {
     // Allow public access to docs and health endpoints regardless of IP allowlist
     const bypassPaths = ['/docs', '/swagger.yaml', '/health']
-    if (bypassPaths.some(p => req.path.startsWith(p))) return next()
+    if (bypassPaths.some((p) => req.path.startsWith(p))) return next()
     if (allowedIPs.length === 0) return next() // not configured => allow all
     if (allowedIPs.includes('*')) return next()
     const forwarded = req.headers['x-forwarded-for']
-    const ip = normalizeIp((forwarded && String(forwarded).split(',')[0].trim()) || req.ip || req.connection.remoteAddress)
+    const ip = normalizeIp(
+        (forwarded && String(forwarded).split(',')[0].trim()) ||
+            req.ip ||
+            req.connection.remoteAddress,
+    )
     if (!ip) return res.status(403).json({ error: 'Access denied (unknown IP)' })
     if (allowedIPs.includes(ip)) return next()
     return res.status(403).json({ error: `Access denied from IP ${ip}` })
@@ -87,31 +102,41 @@ app.get('/', (req, res) => {
 })
 
 app.post('/contact', async (req, res) => {
-    const { name, email, message } = req.body || {}
+    const { name, email, message, from_email, admin_email, message_html, subject } = req.body || {}
     if (!name || !email || !message) {
         return res.status(400).json({ error: 'Missing required fields: name, email, message' })
     }
 
     try {
-        if (!SENDGRID_KEY) return res.status(500).json({ ok: false, error: 'SENDGRID_API_KEY not configured' })
+        if (!SENDGRID_KEY)
+            return res.status(500).json({ ok: false, error: 'SENDGRID_API_KEY not configured' })
         if (!TO_EMAIL) return res.status(500).json({ ok: false, error: 'TO_EMAIL not configured' })
 
         // email para você (TO_EMAIL)
         const adminMsg = {
-            to: TO_EMAIL,
-            from: FROM_EMAIL,
-            subject: `Novo contato: ${name} <${email}>`,
-            text: `Nova mensagem de ${name} <${email}>:\n\n${message}`,
-            html: `<p><strong>Nova mensagem de ${name} &lt;${email}&gt;:</strong></p><pre>${message}</pre>`,
+            to: admin_email ?? TO_EMAIL,
+            from: from_email ?? FROM_EMAIL,
+            subject: 'Cópia para Admin: ' + (subject ?? `Novo contato: ${name} <${email}>`),
+            text:
+                'Cópia para Admin: ' +
+                (message ?? `Nova mensagem de ${name} <${email}>:\n\n${message}`),
+            html:
+                'Cópia para Admin: ' +
+                (message_html ??
+                    `<p><strong>Nova mensagem de ${name} &lt;${email}&gt;:</strong></p><pre>${message}</pre>`),
         }
 
         // confirmação para o remetente
         const userMsg = {
             to: email,
-            from: FROM_EMAIL,
-            subject: `Recebemos sua mensagem — Obrigado, ${name}`,
-            text: `Olá ${name},\n\nRecebemos sua mensagem e vamos responder em breve.\n\nResumo:\n${message}`,
-            html: `<p>Olá ${name},</p><p>Recebemos sua mensagem e vamos responder em breve.</p><h4>Sua mensagem</h4><pre>${message}</pre>`,
+            from: from_email ?? FROM_EMAIL,
+            subject: subject ?? `Recebemos sua mensagem — Obrigado, ${name}`,
+            text:
+                message ??
+                `Olá ${name},\n\nRecebemos sua mensagem e vamos responder em breve.\n\nResumo:\n${message}`,
+            html:
+                message_html ??
+                `<p>Olá ${name},</p><p>Recebemos sua mensagem e vamos responder em breve.</p><h4>Sua mensagem</h4><pre>${message}</pre>`,
         }
 
         console.log('[contact] Sending to admin:', TO_EMAIL)
@@ -138,7 +163,10 @@ app.post('/contact', async (req, res) => {
                 console.log(`[contact] SendGrid accepted message to ${target} (status ${code})`)
                 sentTo.push(target)
             } else {
-                console.error(`[contact] Failed to send to ${target}:`, r.reason?.message || r.reason)
+                console.error(
+                    `[contact] Failed to send to ${target}:`,
+                    r.reason?.message || r.reason,
+                )
                 errors.push({ to: target, error: String(r.reason?.message || r.reason) })
             }
         })

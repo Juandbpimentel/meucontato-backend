@@ -1,111 +1,225 @@
 openapi: 3.0.1
 info:
-  title: Meu Contato - API
-  version: 1.0.0
-  description: API minimal para envio de mensagens via SendGrid.
+    title: Meu Contato - API
+    version: 1.0.0
+    description: API minimal para envio de mensagens via SendGrid.
 servers:
-  - url: /
+    - url: /
 paths:
-  /:
-    get:
-      summary: Verifica se o servidor está ativo
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok:
+    /:
+        get:
+            summary: Verifica se o servidor está ativo
+            responses:
+                '200':
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    ok:
+                                        type: boolean
+                                        example: true
+                                    message:
+                                        type: string
+                                        example: 'Server ativo'
+    /health:
+        get:
+            summary: Health check endpoint
+            description: Retorna status de saúde, uptime e versão da API
+            responses:
+                '200':
+                    description: Health OK
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    ok:
+                                        type: boolean
+                                        example: true
+                                    uptime:
+                                        type: number
+                                        description: Uptime em segundos
+                                    version:
+                                        type: string
+                                        example: 1.0.0
+                                    timestamp:
+                                        type: string
+                                        format: date-time
+
+    /swagger.yaml:
+        get:
+            summary: Retorna a especificação OpenAPI em YAML (raw)
+            responses:
+                '200':
+                    description: OpenAPI YAML
+                    content:
+                        text/yaml:
+                            schema:
+                                type: string
+                                example: "openapi: 3.0.1\ninfo:\n  title: Meu Contato - API"
+
+    /contact:
+        post:
+            summary: Envia um contato para o administrador e confirmação para o usuário
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ContactRequest'
+                        examples:
+                            minimal:
+                                summary: Apenas campos obrigatórios
+                                value: { name: 'João', email: 'joao@exemplo.com', message: 'Olá' }
+                            full:
+                                summary: Com campos opcionais
+                                value:
+                                    {
+                                        name: 'João',
+                                        email: 'joao@exemplo.com',
+                                        message: 'Olá',
+                                        subject: 'Dúvida',
+                                        from_email: 'no-reply@meusite.com',
+                                        admin_email: 'admin@meusite.com',
+                                        message_html: '<p>Olá</p>',
+                                    }
+            responses:
+                '200':
+                    description: Envio OK (mensagens aceitas pelo provedor)
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ContactSuccess'
+                            examples:
+                                success:
+                                    value:
+                                        {
+                                            ok: true,
+                                            sentTo:
+                                                ['contato@seusite.com', 'remetente@exemplo.com'],
+                                        }
+                '400':
+                    description: Requisição inválida — campos obrigatórios faltando
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ErrorResponse'
+                            examples:
+                                missing_fields:
+                                    value:
+                                        { error: 'Missing required fields: name, email, message' }
+                '500':
+                    description: Erro interno — falha no envio ou configuração ausente
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ContactErrorDetailed'
+                            examples:
+                                missing_env:
+                                    value: { ok: false, error: 'SENDGRID_API_KEY not configured' }
+                                partial_failure:
+                                    value:
+                                        {
+                                            ok: false,
+                                            sentTo: ['contato@seusite.com'],
+                                            errors:
+                                                [
+                                                    {
+                                                        to: 'remetente@exemplo.com',
+                                                        error: 'Unauthorized',
+                                                    },
+                                                ],
+                                        }
+
+components:
+    schemas:
+        ContactRequest:
+            type: object
+            required:
+                - name
+                - email
+                - message
+            properties:
+                name:
+                    type: string
+                    example: João
+                email:
+                    type: string
+                    format: email
+                    example: joao@exemplo.com
+                message:
+                    type: string
+                    example: 'Olá, gostaria de mais informações.'
+                subject:
+                    type: string
+                    description: Assunto do e-mail (opcional)
+                    example: 'Dúvida sobre serviço'
+                from_email:
+                    type: string
+                    format: email
+                    description: Endereço 'from' a ser usado (opcional)
+                    example: no-reply@meusite.com
+                admin_email:
+                    type: string
+                    format: email
+                    description: Destinatário administrativo alternativo (opcional)
+                    example: admin@meusite.com
+                message_html:
+                    type: string
+                    description: HTML da mensagem (opcional)
+                    example: '<p>Olá, preciso de ajuda</p>'
+
+        ContactSuccess:
+            type: object
+            properties:
+                ok:
                     type: boolean
                     example: true
-                  message:
-                    type: string
-                    example: "Server ativo"
-  /health:
-    get:
-      summary: Health check endpoint
-      description: Retorna status de saúde, uptime e versão da API
-      responses:
-        "200":
-          description: Health OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok:
-                    type: boolean
-                    example: true
-                  uptime:
-                    type: number
-                    description: Uptime em segundos
-                  version:
-                    type: string
-                    example: 1.0.0
-                  timestamp:
-                    type: string
-                    format: date-time
-  /contact:
-    post:
-      summary: Envia um contato para o administrador e confirmação para o usuário
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ContactRequest"
-      responses:
-        "200":
-          description: Envio OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok:
-                    type: boolean
-                    example: true
-                  sentTo:
+                sentTo:
                     type: array
                     items:
-                      type: string
-                    example: ["contato@seusite.com", "remetente@exemplo.com"]
-        "400":
-          description: Bad request - campos faltando
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Erro interno
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-components:
-  schemas:
-    ContactRequest:
-      type: object
-      required:
-        - name
-        - email
-        - message
-      properties:
-        name:
-          type: string
-          example: João
-        email:
-          type: string
-          format: email
-          example: joao@exemplo.com
-        message:
-          type: string
-          example: "Olá, gostaria de mais informações."
-    ErrorResponse:
-      type: object
-      properties:
-        error:
-          type: string
-          example: "Missing required fields: name, email, message"
+                        type: string
+                        format: email
+                    description: Lista de endereços que o provedor aceitou
+                    example: ['contato@seusite.com', 'remetente@exemplo.com']
+
+        ErrorItem:
+            type: object
+            properties:
+                to:
+                    type: string
+                    format: email
+                    example: remetente@exemplo.com
+                error:
+                    type: string
+                    example: 'Unauthorized'
+
+        ContactErrorDetailed:
+            type: object
+            properties:
+                ok:
+                    type: boolean
+                    example: false
+                error:
+                    type: string
+                    description: Mensagem de erro genérica (quando aplicável)
+                    example: 'SENDGRID_API_KEY not configured'
+                sentTo:
+                    type: array
+                    items:
+                        type: string
+                        format: email
+                    description: Endereços que foram entregues com sucesso (se houver)
+                errors:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ErrorItem'
+
+        ErrorResponse:
+            type: object
+            properties:
+                error:
+                    type: string
+                    example: 'Missing required fields: name, email, message'
